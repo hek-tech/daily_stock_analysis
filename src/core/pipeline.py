@@ -916,8 +916,12 @@ class StockAnalysisPipeline:
                 market=market or "cn",
             )
             news_result_count: Optional[int] = None
+            news_retrieval_failed = False
             self._emit_progress(46, f"{stock_name}：正在检索新闻与舆情")
-            if self.search_service is not None and self.search_service.is_available:
+            if self.search_service is not None and (
+                self.search_service.is_available
+                or (not is_index and self.search_service.stock_headline_feeds_available(code))
+            ):
                 logger.info(f"{log_stock_name}({code}) starting multi-dimensional intelligence search...")
 
                 # 检索已发起：此后即使一条都没拿到，也是「执行了但零命中」而非
@@ -945,6 +949,11 @@ class StockAnalysisPipeline:
                         len(r.results) for r in intel_results.values() if r.success
                     )
                     news_result_count = total_results
+                    headline_sources = [response for key, response in intel_results.items()
+                                        if key in {"latest_news", "headline_feed_0", "headline_feed_1"}]
+                    news_retrieval_failed = bool(headline_sources) and not any(
+                        response.success for response in headline_sources
+                    )
                     logger.info(f"{log_stock_name}({code}) intelligence search completed: {total_results} total results")
                     logger.debug(f"{log_stock_name}({code}) intelligence search results:\n{news_context}")
 
@@ -1108,6 +1117,7 @@ class StockAnalysisPipeline:
                     # 交给展示层区分「未配置渠道」「检索零命中」和「正常命中」。
                     # 该值此前只进了诊断快照，报告层拿不到。
                     result.news_result_count = news_result_count
+                    result.news_retrieval_failed = news_retrieval_failed
                     # 三路来源逐个登记，不看拼好的 news_context 整段：
                     # format_intel_report() 零命中时仍输出占位文本，整段永远非空，
                     # 拿它判定会把「搜了但一条没拿到」误判成有证据。

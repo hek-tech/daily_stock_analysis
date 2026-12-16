@@ -13,6 +13,7 @@ A股自选股智能分析系统 - 搜索服务模块
 
 import logging
 import multiprocessing
+import os
 import re
 import threading
 import time
@@ -46,6 +47,7 @@ from src.data.stock_mapping import (
     foreign_stock_english_aliases,
 )
 from src.services.run_diagnostics import record_provider_run, record_provider_run_started
+from src.us_stock_news_feeds import ISSUERS, fetch_sec_filings, fetch_us_stock_headlines
 
 logger = logging.getLogger(__name__)
 
@@ -2719,6 +2721,13 @@ class SearchService:
         """检查是否有可用的搜索引擎"""
         return any(p.is_available for p in self._providers)
 
+    def stock_headline_feeds_available(self, code: str) -> bool:
+        return code.upper() in ISSUERS and self._us_headline_feeds_enabled()
+
+    @staticmethod
+    def _us_headline_feeds_enabled() -> bool:
+        return os.getenv("US_STOCK_HEADLINE_FEEDS_ENABLED", "").strip().lower() in {"true", "1"}
+
     def _cache_key(self, query: str, max_results: int, days: int) -> str:
         """Build a cache key from query parameters."""
         return f"{query}|{max_results}|{days}"
@@ -4875,6 +4884,36 @@ class SearchService:
             # 短暂延迟避免请求过快
             time.sleep(0.5)
         
+        if self.stock_headline_feeds_available(stock_code):
+            raise_if_stock_cancelled()
+            outcomes = fetch_us_stock_headlines(stock_code.upper(), days=search_days)
+            sec = fetch_sec_filings(
+                stock_code.upper(), days=search_days,
+                user_agent=os.getenv("SEC_EDGAR_USER_AGENT", ""),
+            )
+            if sec:
+                outcomes.append(sec)
+            for index, (provider, success, headlines) in enumerate(outcomes):
+                raise_if_stock_cancelled()
+                response = SearchResponse(
+                    query=stock_code,
+                    results=[
+                        SearchResult(
+                            title=item.title, snippet=("Official company filing; see linked form." if item.source == "SEC EDGAR"
+                                     else "Headline only; see linked source."),
+                            url=item.url, source=item.source, published_date=item.published,
+                        )
+                        for item in headlines
+                    ],
+                    provider=provider,
+                    success=success,
+                    error_message=None if success else "Headline feed could not be retrieved",
+                )
+                response.mark_retrieved()
+                results[f"headline_feed_{index}"] = response
+                logger.info("%s %s headline feed: success=%s, results=%s",
+                            stock_code, provider, success, len(headlines))
+
         return results
     
     def format_intel_report(self, intel_results: Dict[str, SearchResponse], stock_name: str) -> str:
@@ -4891,9 +4930,13 @@ class SearchService:
         lines = [f"【{stock_name} 情报搜索结果】"]
         
         # 维度展示顺序
-        display_order = ['latest_news', 'announcements', 'market_analysis', 'risk_check', 'earnings', 'industry']
+        display_order = ['headline_feed_2', 'headline_feed_0', 'headline_feed_1', 'latest_news', 'announcements',
+                         'market_analysis', 'risk_check', 'earnings', 'industry']
 
         dim_labels = {
+            'headline_feed_0': '📰 U.S. catalyst headlines',
+            'headline_feed_1': '📰 U.S. ticker headlines',
+            'headline_feed_2': '📋 SEC company filings',
             'latest_news': '📰 最新消息',
             'announcements': '📋 公司公告',
             'market_analysis': '📈 机构分析',
@@ -4933,6 +4976,8 @@ class SearchService:
                     else:
                         date_str = " [日期未知·勿作短期催化]"
                     lines.append(f"  {i}. {r.title}{date_str}")
+                    if dim_name.startswith("headline_feed_"):
+                        lines.append(f"     Publisher: {r.source}; link: {r.url}")
                     # 如果摘要太短，可能信息量不足
                     snippet = r.snippet[:150] if len(r.snippet) > 20 else r.snippet
                     lines.append(f"     {snippet}...")
@@ -4945,6 +4990,9 @@ class SearchService:
                         if r.relevance_reasons:
                             relevance_parts.append(f"依据: {'；'.join(r.relevance_reasons[:3])}")
                         lines.append(f"     关联度: {'; '.join(relevance_parts)}")
+            elif dim_name.startswith("headline_feed_"):
+                lines.append("  No matching items returned by this source." if resp.success
+                             else "  Source unavailable: news retrieval failed.")
             else:
                 lines.append("  未找到相关信息")
         

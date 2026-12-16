@@ -1377,6 +1377,7 @@ class HistoryService:
                 market_snapshot=raw_result.get("market_snapshot"),
                 search_performed=raw_result.get("search_performed", False),
                 news_result_count=news_result_count,
+                news_retrieval_failed=bool(raw_result.get("news_retrieval_failed")),
                 news_result_count_known=news_result_count_known,
                 news_evidence_present=persisted_news_evidence_present(
                     raw_result, news_result_count
