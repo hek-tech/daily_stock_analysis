@@ -2096,6 +2096,8 @@ and an independent Yahoo Finance ticker feed. The existing search is retained.
 Either feed can fail without preventing the other or the report from running.
 Set the repository variable `US_STOCK_HEADLINE_FEEDS_ENABLED` to `false` to
 disable them; self-hosted runs opt in with the same environment variable.
+Both feed settings are deployment-only environment variables and are intentionally
+hidden from the Web settings schema. Keep the SEC operator contact on the server.
 No other tickers or delivery settings are changed by the feeds.
 
 Feed items are dated, deduplicated, and bounded by the existing news window.
