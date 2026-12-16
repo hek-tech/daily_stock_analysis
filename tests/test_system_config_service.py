@@ -1289,6 +1289,18 @@ class SystemConfigServiceTestCase(unittest.TestCase):
         self.assertIn("LOG_DIR", items)
         self.assertEqual(items["LOG_DIR"]["schema"]["help_key"], "settings.system.LOG_DIR")
 
+    def test_us_news_server_env_is_not_exposed_in_web_settings(self) -> None:
+        server_env = {
+            "SEC_EDGAR_USER_AGENT": "Test Operator qa@example.com",
+            "US_STOCK_HEADLINE_FEEDS_ENABLED": "true",
+        }
+        with patch.dict(os.environ, server_env):
+            for include_schema in (True, False):
+                payload = self.service.get_config(include_schema=include_schema)
+                keys = {item["key"] for item in payload["items"]}
+                self.assertTrue(set(server_env).isdisjoint(keys))
+                self.assertNotIn(server_env["SEC_EDGAR_USER_AGENT"], json.dumps(payload))
+
     def test_get_config_with_schema_keeps_declared_llm_channel_support_keys(self) -> None:
         self._rewrite_env(
             "STOCK_LIST=600519,000001",

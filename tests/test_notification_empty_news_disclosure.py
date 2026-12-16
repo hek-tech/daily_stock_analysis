@@ -87,6 +87,13 @@ class EmptyNewsDisclosureTestCase(unittest.TestCase):
             self.service, [result], report_date="2026-08-18"
         )
 
+    def test_distinguishes_source_failure_in_rendered_report(self):
+        result = _make_result(news_result_count=0, report_language="en")
+        result.news_retrieval_failed = True
+        report = self._render(result)
+        self.assertIn("Latest-news sources failed. This does not mean there was no news.", report)
+        self.assertNotIn(EN_ZERO_HIT_DISCLOSURE, report)
+
     def test_discloses_when_search_ran_but_returned_nothing(self):
         """检索执行了但零命中：报告必须说出来。"""
         report = self._render(_make_result(news_result_count=0))

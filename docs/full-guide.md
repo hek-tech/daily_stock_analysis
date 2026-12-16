@@ -2087,3 +2087,26 @@ worker 会把 `triggered`、`skipped`、`degraded`、`failed` 写入 `alert_trig
 - 仅开放 `ToolSurface` 中声明为 `read_only=True` 的工具，以及 `resolve_stock`、`start_stock_analysis`、`get_analysis_status`、`get_latest_report`。
 - 默认关闭 `get_portfolio_snapshot` 与所有写配置能力；`start_stock_analysis` 默认 `notify=False`，避免外部 Agent 自动触发群推送。
 - `start_stock_analysis` 会消耗模型调用额度并保存本地分析报告；部分行情与检索工具可能更新本地缓存。
+
+### U.S. watchlist headline feeds
+
+The daily Actions workflow enables two additional no-key headline feeds for
+NVDA, GOOGL, CEG, STRL and UBER: a company-and-catalyst Google News RSS search
+and an independent Yahoo Finance ticker feed. The existing search is retained.
+Either feed can fail without preventing the other or the report from running.
+Set the repository variable `US_STOCK_HEADLINE_FEEDS_ENABLED` to `false` to
+disable them; self-hosted runs opt in with the same environment variable.
+Both feed settings are deployment-only environment variables and are intentionally
+hidden from the Web settings schema. Keep the SEC operator contact on the server.
+No other tickers or delivery settings are changed by the feeds.
+
+Feed items are dated, deduplicated, and bounded by the existing news window.
+Treat a publisher headline as a lead, not a verification of the full story or
+evidence that it moved the stock. Google News links may go via its publisher
+redirect. An unavailable source and a successful source with no relevant
+headlines are distinct in the analysis input; the existing empty-evidence
+disclosure applies when no evidence was retrieved. Set `SEC_EDGAR_USER_AGENT` to an operator name and contact email, following
+SEC Fair Access guidance, to include relevant EDGAR filings for the same five
+issuers. On Actions use a repository secret with that name. Without it the
+SEC route is skipped; the two headline feeds still work. These sources do not
+extend the daily news window or guarantee coverage of every hearing.

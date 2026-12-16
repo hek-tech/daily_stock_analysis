@@ -71,6 +71,10 @@ _CATEGORY_DEFINITIONS: List[Dict[str, Any]] = [
 ]
 
 WEB_SETTINGS_HIDDEN_FROM_UI = {
+    # U.S. headline feeds read these deployment-only settings directly from
+    # the process environment. The SEC operator contact is not a Web field.
+    "SEC_EDGAR_USER_AGENT",
+    "US_STOCK_HEADLINE_FEEDS_ENABLED",
     # Optional FXMacroData authorization is read from the process environment
     # when a tool runs; it is not a Web settings or model-input field.
     "FXMACRODATA_API_KEY",

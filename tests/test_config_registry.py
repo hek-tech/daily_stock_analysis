@@ -571,6 +571,18 @@ class TestEnvExampleWebSettingsCoverage(unittest.TestCase):
     _ENV_EXAMPLE = Path(__file__).resolve().parents[1] / ".env.example"
     _ACTIVE_ENV_ASSIGNMENT_RE = re.compile(r"^([A-Z][A-Z0-9_]*)=")
 
+    def test_us_news_deployment_settings_are_hidden_from_web_schema(self) -> None:
+        keys = {"SEC_EDGAR_USER_AGENT", "US_STOCK_HEADLINE_FEEDS_ENABLED"}
+        self.assertTrue(keys <= WEB_SETTINGS_HIDDEN_FROM_UI)
+        self.assertTrue(keys.isdisjoint(get_registered_field_keys()))
+        schema = build_schema_response()
+        field_keys = {
+            field["key"]
+            for category in schema["categories"]
+            for field in category["fields"]
+        }
+        self.assertTrue(keys.isdisjoint(field_keys))
+
     def test_active_env_example_keys_are_registered_or_hidden_from_web_ui(self) -> None:
         active_keys = {
             match.group(1)

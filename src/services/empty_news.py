@@ -127,6 +127,14 @@ def _disclosure_for_state(
     return None
 
 
+def _retrieval_failure(language: str) -> str:
+    return {
+        "en": "⚠️ Latest-news sources failed. This does not mean there was no news.",
+        "zh": "⚠️ 最新新闻源检索失败；这不代表没有新闻。",
+        "ko": "⚠️ 최신 뉴스 검색에 실패했습니다. 뉴스가 없다는 뜻은 아닙니다.",
+    }[language]
+
+
 def empty_news_disclosure(result: Any, language: str = "zh") -> Optional[str]:
     """未执行或零命中时返回对应提示；正常命中时返回 None。
 
@@ -135,6 +143,10 @@ def empty_news_disclosure(result: Any, language: str = "zh") -> Optional[str]:
     是否为空来决定，就会出现「展示模型生成的情绪判断、却隐瞒无新闻证据」
     这一最糟的组合。
     """
+    failed = (result.get("news_retrieval_failed") if isinstance(result, Mapping)
+              else getattr(result, "news_retrieval_failed", False))
+    if failed:
+        return _retrieval_failure(language)
     if isinstance(result, Mapping):
         news_result_count, known = persisted_news_result_state(result)
         evidence_present = persisted_news_evidence_present(result, news_result_count)
@@ -156,6 +168,8 @@ def empty_news_disclosure_from_stored(
     language: str = "zh",
 ) -> Optional[str]:
     """为历史/API 入口从持久化载荷生成披露；旧记录缺字段时保持静默。"""
+    if isinstance(raw_result, Mapping) and raw_result.get("news_retrieval_failed"):
+        return _retrieval_failure(language)
     news_result_count, known = persisted_news_result_state(raw_result, context_snapshot)
     return _disclosure_for_state(
         news_result_count,
